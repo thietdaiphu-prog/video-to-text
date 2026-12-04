@@ -1,0 +1,2234 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video to SRT Studio - Chuyển Video thành Phụ đề AI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            950: '#09090b',
+                            900: '#121216',
+                            850: '#18181d',
+                            800: '#202027',
+                            700: '#2e2e38',
+                            accent: '#6366f1',
+                            accentHover: '#4f46e5',
+                            cyan: '#06b6d4',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Tùy chỉnh thanh cuộn phong cách Dark Studio */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121216;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2e2e38;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b4b5b;
+        }
+        .subtitle-active {
+            border-color: #6366f1 !important;
+            background-color: rgba(99, 102, 241, 0.12) !important;
+            box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.4);
+        }
+        /* Hiệu ứng viền phụ đề trên video */
+        .video-caption-shadow {
+            text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,1);
+        }
+    </style>
+</head>
+<body class="bg-studio-950 text-zinc-100 font-sans min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+
+    <!-- Thanh thông báo Toast -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header Studio -->
+    <header class="bg-studio-900 border-b border-studio-700/70 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30 backdrop-blur-md bg-opacity-90">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                <i data-lucide="subtitles" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-bold text-base sm:text-lg tracking-tight text-white">SubStudio <span class="text-indigo-400">AI</span></h1>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">SRT Generator</span>
+                </div>
+                <p class="text-xs text-zinc-400 hidden sm:block">Chuyển đổi Video & Âm thanh thành phụ đề SRT chuẩn xác</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Nút nạp dữ liệu mẫu để trải nghiệm ngay -->
+            <button onclick="loadDemoProject()" class="text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-300 border border-studio-700 transition flex items-center gap-1.5" title="Nạp dữ liệu phụ đề mẫu để thử nghiệm trình chỉnh sửa">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span class="hidden md:inline">Dữ liệu mẫu</span>
+            </button>
+
+            <!-- Nút cài đặt nâng cao (API Key tùy chọn) -->
+            <button onclick="toggleSettingsModal()" class="p-2 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-300 border border-studio-700 transition" title="Cấu hình API & Proxy">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Thanh hiển thị Quy trình 4 bước (Tải/Nạp Video -> Trích xuất -> Bóc băng SRT -> Xuất bản Kịch bản) -->
+    <section class="bg-studio-900/80 border-b border-studio-700/60 px-4 sm:px-6 py-2.5">
+        <div class="max-w-[1600px] mx-auto grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+            <div id="step-badge-1" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-studio-850 border border-indigo-500/40 text-indigo-200 transition-all">
+                <span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono font-bold flex items-center justify-center text-[11px]">1</span>
+                <span class="truncate font-medium">Tải / Nạp Video</span>
+            </div>
+            <div id="step-badge-2" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-studio-850/60 border border-studio-700/60 text-zinc-400 transition-all">
+                <span class="w-5 h-5 rounded-full bg-studio-800 text-zinc-400 font-mono font-bold flex items-center justify-center text-[11px]">2</span>
+                <span class="truncate font-medium">Trích xuất Âm thanh</span>
+            </div>
+            <div id="step-badge-3" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-studio-850/60 border border-studio-700/60 text-zinc-400 transition-all">
+                <span class="w-5 h-5 rounded-full bg-studio-800 text-zinc-400 font-mono font-bold flex items-center justify-center text-[11px]">3</span>
+                <span class="truncate font-medium">Bóc băng SRT</span>
+            </div>
+            <div id="step-badge-4" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-studio-850/60 border border-studio-700/60 text-zinc-400 transition-all">
+                <span class="w-5 h-5 rounded-full bg-studio-800 text-zinc-400 font-mono font-bold flex items-center justify-center text-[11px]">4</span>
+                <span class="truncate font-medium">Kịch bản chi tiết</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Workspace: Chia 2 cột trên màn hình lớn -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- CỘT TRÁI (5/12): Nguồn Video/Audio, Trình phát Preview & Bảng điều khiển AI -->
+        <div class="lg:col-span-5 flex flex-col gap-5">
+            
+            <!-- Card 1: Chọn nguồn đầu vào (Tabs) -->
+            <div class="bg-studio-900 border border-studio-700/70 rounded-2xl overflow-hidden shadow-xl">
+                <!-- Tab Headers -->
+                <div class="grid grid-cols-2 bg-studio-950/60 p-1.5 border-b border-studio-700/70">
+                    <button id="tab-btn-file" onclick="switchInputTab('file')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all bg-studio-800 text-white shadow-sm border border-studio-700">
+                        <i data-lucide="upload-cloud" class="w-4 h-4 text-indigo-400"></i>
+                        <span>Tải file Video/Audio</span>
+                    </button>
+                    <button id="tab-btn-link" onclick="switchInputTab('link')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200">
+                        <i data-lucide="link" class="w-4 h-4 text-cyan-400"></i>
+                        <span>Dán Link Video</span>
+                    </button>
+                </div>
+
+                <!-- Tab Content 1: Tải file -->
+                <div id="tab-content-file" class="p-4 sm:p-5">
+                    <div id="drop-zone" class="border-2 border-dashed border-studio-700 hover:border-indigo-500/70 bg-studio-950/40 hover:bg-indigo-500/5 rounded-xl p-6 text-center cursor-pointer transition-all group">
+                        <input type="file" id="file-input" accept="video/*,audio/*,.mp4,.mov,.mp3,.wav,.webm,.m4a,.ogg" class="hidden">
+                        <div class="w-12 h-12 rounded-full bg-studio-800 group-hover:bg-indigo-500/20 flex items-center justify-center mx-auto mb-3 transition-colors">
+                            <i data-lucide="file-video" class="w-6 h-6 text-indigo-400"></i>
+                        </div>
+                        <p class="text-sm font-medium text-zinc-200 mb-1">Kéo thả file vào đây hoặc <span class="text-indigo-400 underline">chọn từ máy</span></p>
+                        <p class="text-xs text-zinc-500">Hỗ trợ MP4, MOV, WEBM, MP3, WAV (Khuyên dùng &lt; 25MB để bóc băng nhanh nhất)</p>
+                    </div>
+
+                    <!-- Thông tin file đã chọn -->
+                    <div id="selected-file-info" class="hidden mt-3 p-3 rounded-xl bg-studio-850 border border-studio-700 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="p-2 rounded-lg bg-indigo-500/15 text-indigo-400 shrink-0">
+                                <i data-lucide="film" class="w-4 h-4"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p id="file-name-display" class="text-xs sm:text-sm font-medium text-zinc-200 truncate">video.mp4</p>
+                                <p id="file-meta-display" class="text-[11px] text-zinc-400">0 MB • Sẵn sàng xử lý</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="downloadLoadedMedia()" class="p-1.5 text-zinc-300 hover:text-emerald-400 rounded-lg hover:bg-studio-800 transition" title="Lưu video/audio về máy">
+                                <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="clearMedia()" class="p-1.5 text-zinc-400 hover:text-rose-400 rounded-lg hover:bg-studio-800 transition" title="Xóa file">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab Content 2: Dán Link Video -->
+                <div id="tab-content-link" class="hidden p-4 sm:p-5 space-y-3">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-300 mb-1.5">Đường dẫn URL Video / Audio</label>
+                        <div class="flex gap-2">
+                            <input type="url" id="video-url-input" placeholder="https://example.com/video.mp4 hoặc link YouTube, TikTok..." class="flex-1 bg-studio-950 border border-studio-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none">
+                            <button id="btn-load-url" onclick="handleUrlLoad()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-medium text-white transition shrink-0 flex items-center gap-1.5">
+                                <i data-lucide="download-cloud" class="w-4 h-4"></i>
+                                <span>Tải & Nạp</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Thẻ thông tin media đã tải từ link & nút tải về máy -->
+                    <div id="loaded-url-card" class="hidden p-3 rounded-xl bg-studio-850 border border-studio-700 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p id="url-media-title" class="text-xs font-semibold text-zinc-100 truncate">Media từ liên kết</p>
+                            <p id="url-media-meta" class="text-[11px] text-zinc-400 truncate">Chờ xử lý</p>
+                        </div>
+                        <button id="btn-save-url-media" onclick="downloadLoadedMedia()" class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium flex items-center gap-1 shrink-0 transition">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>Tải file về</span>
+                        </button>
+                    </div>
+
+                    <!-- Giải thích rõ về cơ chế CORS và các nền tảng -->
+                    <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200/90 space-y-1.5">
+                        <div class="flex items-center gap-1.5 font-semibold text-amber-300">
+                            <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+                            <span>Cơ chế tải video từ Link & Giới hạn CORS / DRM:</span>
+                        </div>
+                        <ul class="list-disc list-inside space-y-1 text-[11px] text-amber-100/80 leading-relaxed">
+                            <li><strong>Link trực tiếp (.mp4, .webm, .mov, .mp3):</strong> App tự động tải dữ liệu về phiên làm việc, cho phép lưu file về máy, trích xuất âm thanh và bóc băng SRT.</li>
+                            <li><strong>Proxy / Backend tùy chỉnh:</strong> Nếu bạn cấu hình Proxy URL trong Cài đặt, app sẽ thử lấy media/metadata qua endpoint của bạn khi link trực tiếp bị chặn.</li>
+                            <li><strong>YouTube / TikTok / Facebook / DRM:</strong> Trình duyệt chặn tải trực tiếp do chính sách CORS/bản quyền. App nhúng trình phát xem trước (với YouTube) và hỗ trợ <strong>phân tích kịch bản & phụ đề từ mô tả nội dung</strong> hoặc nạp file tải sẵn từ máy.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Trình phát Preview & Phụ đề trực tiếp -->
+            <div class="bg-studio-900 border border-studio-700/70 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+                <div class="px-4 py-2.5 bg-studio-850 border-b border-studio-700/70 flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                        <i data-lucide="monitor-play" class="w-3.5 h-3.5 text-cyan-400"></i>
+                        Màn hình xem trước
+                    </span>
+                    <span id="current-time-badge" class="font-mono text-xs text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">00:00:00,000</span>
+                </div>
+
+                <!-- Khung Video / Audio / Embed -->
+                <div class="relative bg-black aspect-video w-full flex items-center justify-center overflow-hidden group">
+                    <!-- Placeholder khi chưa có media -->
+                    <div id="player-placeholder" class="text-center p-6">
+                        <div class="w-14 h-14 rounded-2xl bg-studio-850 border border-studio-700 flex items-center justify-center mx-auto mb-3 text-zinc-500">
+                            <i data-lucide="play" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-xs text-zinc-400">Video hoặc Audio của bạn sẽ hiển thị tại đây</p>
+                    </div>
+
+                    <!-- HTML5 Video Player -->
+                    <video id="main-video-player" class="hidden w-full h-full object-contain" controls playsinline></video>
+
+                    <!-- HTML5 Audio Visualizer Wrapper -->
+                    <div id="main-audio-wrapper" class="hidden w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-studio-900 to-black">
+                        <div class="w-16 h-16 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center mb-4 animate-pulse">
+                            <i data-lucide="audio-waveform" class="w-8 h-8 text-indigo-400"></i>
+                        </div>
+                        <p id="audio-title-overlay" class="text-xs text-zinc-300 mb-4 font-medium truncate max-w-xs">Audio Track</p>
+                        <audio id="main-audio-player" class="w-full max-w-md" controls></audio>
+                    </div>
+
+                    <!-- YouTube / Social Iframe Embed -->
+                    <iframe id="social-iframe-player" class="hidden w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+
+                    <!-- Lớp phủ hiển thị phụ đề trực tiếp trên Video (Live Caption Overlay) -->
+                    <div id="live-subtitle-overlay" class="hidden pointer-events-none absolute bottom-12 left-4 right-4 text-center z-20 transition-all">
+                        <span id="live-subtitle-text" class="inline-block bg-black/75 backdrop-blur-xs text-white text-sm sm:text-base md:text-lg font-medium px-3.5 py-1.5 rounded-lg video-caption-shadow leading-snug max-w-[90%]"></span>
+                    </div>
+                </div>
+
+                <!-- Bảng điều khiển AI Bóc băng -->
+                <div class="p-4 sm:p-5 bg-studio-900 border-t border-studio-700/70 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-400 mb-1">Ngôn ngữ gốc trong video</label>
+                            <select id="language-select" class="w-full bg-studio-950 border border-studio-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:border-indigo-500">
+                                <option value="Tự động nhận diện">✨ Tự động nhận diện</option>
+                                <option value="Tiếng Việt" selected>🇻🇳 Tiếng Việt</option>
+                                <option value="Tiếng Anh">🇺🇸 Tiếng Anh (English)</option>
+                                <option value="Tiếng Nhật">🇯🇵 Tiếng Nhật (日本語)</option>
+                                <option value="Tiếng Hàn">🇰🇷 Tiếng Hàn (한국어)</option>
+                                <option value="Tiếng Trung">🇨🇳 Tiếng Trung (中文)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-400 mb-1">Độ dài mỗi dòng phụ đề</label>
+                            <select id="segment-style-select" class="w-full bg-studio-950 border border-studio-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:border-indigo-500">
+                                <option value="short" selected>Ngắn gọn (Chuẩn TikTok/Reels 1-2 dòng)</option>
+                                <option value="standard">Tiêu chuẩn (Chuẩn YouTube/Phim)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Khung nhập gợi ý chủ đề (Dùng khi dán link YouTube/TikTok bị chặn CORS) -->
+                    <div id="social-context-box" class="hidden">
+                        <label class="block text-[11px] font-medium text-cyan-300 mb-1">Mô tả chủ đề / Kịch bản tóm tắt của link video (để AI tạo SRT mẫu):</label>
+                        <textarea id="social-topic-input" rows="2" placeholder="Ví dụ: Video hướng dẫn cách làm cà phê trứng Hà Nội trong 60 giây..." class="w-full bg-studio-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-cyan-400"></textarea>
+                    </div>
+
+                    <!-- Nút hành động chính -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button id="btn-transcribe" onclick="startTranscription()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-cyan-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i data-lucide="wand-2" class="w-4 h-4 shrink-0"></i>
+                            <span id="btn-transcribe-text">1. Bóc băng SRT</span>
+                        </button>
+
+                        <button id="btn-generate-script" onclick="generateDetailedScript()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i data-lucide="clapperboard" class="w-4 h-4 shrink-0"></i>
+                            <span id="btn-script-text">2. Tạo Kịch bản chi tiết</span>
+                        </button>
+                    </div>
+
+                    <!-- Thanh tiến trình xử lý -->
+                    <div id="progress-wrapper" class="hidden space-y-1.5">
+                        <div class="flex justify-between text-xs">
+                            <span id="progress-status" class="text-indigo-300 font-medium">Đang trích xuất âm thanh...</span>
+                            <span id="progress-percent" class="font-mono text-zinc-400">25%</span>
+                        </div>
+                        <div class="w-full h-2 bg-studio-950 rounded-full overflow-hidden border border-studio-800">
+                            <div id="progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-300 rounded-full" style="width: 25%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI (7/12): Trình chỉnh sửa SRT, Mã SRT thô & Kịch bản chi tiết -->
+        <div class="lg:col-span-7 flex flex-col bg-studio-900 border border-studio-700/70 rounded-2xl overflow-hidden shadow-xl min-h-[620px]">
+            
+            <!-- Toolbar chuyển chế độ: Trình sửa SRT | Mã SRT thô | Kịch bản chi tiết -->
+            <div class="p-3.5 sm:p-4 bg-studio-850 border-b border-studio-700/70 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 bg-studio-950/80 p-1 rounded-xl border border-studio-700/80">
+                    <button id="workspace-tab-srt" onclick="switchWorkspaceTab('srt')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white border border-studio-700 flex items-center gap-1.5 transition">
+                        <i data-lucide="list-video" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Trình sửa SRT</span>
+                        <span id="subtitle-count-badge" class="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-500/20 text-indigo-300">0</span>
+                    </button>
+
+                    <button id="workspace-tab-raw" onclick="switchWorkspaceTab('raw')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 flex items-center gap-1.5 transition">
+                        <i data-lucide="code-2" class="w-3.5 h-3.5 text-cyan-400"></i>
+                        <span>Mã SRT thô</span>
+                    </button>
+
+                    <button id="workspace-tab-script" onclick="switchWorkspaceTab('script')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 flex items-center gap-1.5 transition">
+                        <i data-lucide="clapperboard" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Kịch bản chi tiết</span>
+                    </button>
+                </div>
+
+                <!-- Các nút công cụ theo từng chế độ -->
+                <div id="srt-toolbar-actions" class="flex flex-wrap items-center gap-2">
+                    <button onclick="addNewSubtitleRow()" class="px-3 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-200 border border-studio-700 text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Thêm dòng</span>
+                    </button>
+
+                    <button onclick="copySrtToClipboard()" class="px-3 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-200 border border-studio-700 text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Sao chép SRT</span>
+                    </button>
+                </div>
+
+                <div id="raw-toolbar-actions" class="hidden flex items-center gap-2">
+                    <button onclick="applyRawSrtChanges()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                        <span>Áp dụng vào SRT</span>
+                    </button>
+                </div>
+
+                <div id="script-toolbar-actions" class="hidden flex items-center gap-2">
+                    <button id="btn-toggle-script-edit" onclick="toggleScriptEditMode()" class="px-3 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-200 border border-studio-700 text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span id="script-edit-label">Chế độ Sửa</span>
+                    </button>
+
+                    <button onclick="openPublishScriptModal()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition">
+                        <i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>
+                        <span>Xuất bản Kịch bản</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW 1: Danh sách các dòng phụ đề SRT -->
+            <div id="subtitle-list-container" class="flex-1 overflow-y-auto p-4 space-y-2.5 max-h-[62vh]">
+                <!-- Trạng thái trống ban đầu -->
+                <div id="empty-subtitles-state" class="h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6">
+                    <div class="w-16 h-16 rounded-2xl bg-studio-850 border border-studio-700/80 flex items-center justify-center mb-4 text-zinc-500">
+                        <i data-lucide="captions" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-zinc-200 mb-1">Chưa có dữ liệu phụ đề</h3>
+                    <p class="text-xs text-zinc-500 max-w-sm mb-4 leading-relaxed">
+                        Tải lên file video/audio hoặc dán link bên trái rồi nhấn <strong class="text-zinc-300">"1. Bóc băng SRT"</strong>, hoặc nhấn nút bên dưới để thêm dòng thủ công.
+                    </p>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <button onclick="addNewSubtitleRow()" class="px-3.5 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-medium text-zinc-200 border border-studio-700 transition">
+                            + Tạo dòng thủ công
+                        </button>
+                        <button onclick="loadDemoProject()" class="px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-xs font-medium text-indigo-300 border border-indigo-500/30 transition">
+                            Nạp bản mẫu (SRT + Kịch bản)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 2: Chỉnh sửa Mã SRT thô trực tiếp trong Workspace -->
+            <div id="raw-srt-workspace-view" class="hidden flex-1 flex-col p-4 max-h-[62vh]">
+                <p class="text-xs text-zinc-400 mb-2">Chỉnh sửa trực tiếp nội dung chuẩn SubRip (<span class="font-mono text-zinc-300">00:00:01,000 --> 00:00:04,000</span>) và nhấn <strong>Áp dụng vào SRT</strong> để đồng bộ.</p>
+                <textarea id="raw-srt-textarea" class="flex-1 w-full bg-studio-950 border border-studio-700 focus:border-indigo-500 rounded-xl p-3.5 font-mono text-xs text-zinc-200 focus:outline-none leading-relaxed resize-none" placeholder="1&#10;00:00:01,000 --> 00:00:04,000&#10;Xin chào các bạn!"></textarea>
+            </div>
+
+            <!-- VIEW 3: Kịch bản chi tiết phân cảnh -->
+            <div id="detailed-script-view" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 max-h-[62vh]">
+                <div id="empty-script-state" class="h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6">
+                    <div class="w-16 h-16 rounded-2xl bg-studio-850 border border-studio-700/80 flex items-center justify-center mb-4 text-zinc-500">
+                        <i data-lucide="clapperboard" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-zinc-200 mb-1">Chưa có kịch bản chi tiết</h3>
+                    <p class="text-xs text-zinc-500 max-w-md mb-4 leading-relaxed">
+                        Nhấn <strong class="text-cyan-300">"2. Tạo Kịch bản chi tiết"</strong> để AI phân tích video/âm thanh hoặc phụ đề SRT thành kịch bản phân cảnh gồm Hình ảnh, Lời thoại, Âm thanh & Ghi chú đạo diễn.
+                    </p>
+                    <button onclick="generateDetailedScript()" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white transition">
+                        Tạo Kịch bản chi tiết ngay
+                    </button>
+                </div>
+
+                <!-- Nội dung kịch bản chi tiết khi đã có -->
+                <div id="script-content-wrapper" class="hidden space-y-4">
+                    <!-- Thẻ thông tin tổng quan kịch bản -->
+                    <div class="bg-studio-850 border border-studio-700/80 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="flex-1 min-w-[220px]">
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">Hồ sơ Kịch bản Video</span>
+                                <input id="script-title-input" type="text" oninput="updateScriptMeta('title', this.value)" class="w-full mt-1 bg-transparent text-base sm:text-lg font-bold text-white border-b border-transparent focus:border-indigo-500 focus:outline-none" placeholder="Tiêu đề video...">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span id="script-duration-badge" class="px-2.5 py-1 rounded-lg bg-studio-950 border border-studio-700 font-mono text-zinc-300">00:00</span>
+                                <span id="script-tone-badge" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300">Tone chuyên nghiệp</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] text-zinc-400 mb-1">Tóm tắt nội dung & Mục tiêu video</label>
+                            <textarea id="script-summary-input" rows="2" oninput="updateScriptMeta('summary', this.value)" class="w-full bg-studio-950/80 border border-studio-700/70 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none resize-none"></textarea>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <label class="block text-[11px] text-zinc-400 mb-1">Đối tượng khán giả</label>
+                                <input id="script-audience-input" type="text" oninput="updateScriptMeta('audience', this.value)" class="w-full bg-studio-950/80 border border-studio-700/70 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-xs text-zinc-200 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-zinc-400 mb-1">Phong cách / Tone giọng</label>
+                                <input id="script-tone-input" type="text" oninput="updateScriptMeta('tone', this.value)" class="w-full bg-studio-950/80 border border-studio-700/70 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-xs text-zinc-200 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Danh sách các phân cảnh (Scenes) -->
+                    <div id="script-scenes-list" class="space-y-3"></div>
+
+                    <button onclick="addScriptScene()" class="w-full py-2.5 rounded-xl border border-dashed border-studio-700 hover:border-cyan-500/60 bg-studio-950/40 hover:bg-cyan-500/5 text-xs font-medium text-cyan-300 flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Thêm phân cảnh mới</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Footer Xuất file (Download SRT / TXT / Kịch bản) -->
+            <div class="p-4 bg-studio-850 border-t border-studio-700/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2 text-xs text-zinc-400">
+                    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span>Hỗ trợ <strong>.SRT (UTF-8 BOM)</strong>, <strong>.TXT</strong> & <strong>Xuất bản Kịch bản</strong></span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="downloadTxtFile()" class="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-200 border border-studio-600 text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="file-text" class="w-4 h-4 text-zinc-400"></i>
+                        <span>Tải .TXT</span>
+                    </button>
+
+                    <button onclick="openPublishScriptModal()" class="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="book-open-check" class="w-4 h-4"></i>
+                        <span>Xuất bản Kịch bản</span>
+                    </button>
+
+                    <button onclick="downloadSrtFile()" class="flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Tải .SRT</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal 1: Xem & Chỉnh sửa mã SRT thô (giữ tương thích) -->
+    <div id="raw-srt-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="px-5 py-3.5 bg-studio-850 border-b border-studio-700 flex items-center justify-between">
+                <h3 class="font-semibold text-sm text-white flex items-center gap-2">
+                    <i data-lucide="file-code" class="w-4 h-4 text-cyan-400"></i>
+                    Trình xem / Nhập mã SRT thô
+                </h3>
+                <button onclick="toggleRawSrtModal()" class="text-zinc-400 hover:text-white p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 flex-1 overflow-y-auto space-y-3">
+                <p class="text-xs text-zinc-400">Bạn có thể chỉnh sửa trực tiếp nội dung chuẩn định dạng SubRip (.srt) dưới đây hoặc dán file SRT có sẵn vào để đồng bộ với trình chỉnh sửa.</p>
+                <textarea id="raw-srt-textarea" rows="14" class="w-full bg-studio-950 border border-studio-700 rounded-xl p-3.5 font-mono text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 leading-relaxed" placeholder="1&#10;00:00:01,000 --> 00:00:04,000&#10;Xin chào các bạn!"></textarea>
+            </div>
+            <div class="px-5 py-3.5 bg-studio-850 border-t border-studio-700 flex justify-end gap-2.5">
+                <button onclick="toggleRawSrtModal()" class="px-4 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-medium text-zinc-300">Đóng</button>
+                <button onclick="applyRawSrtChanges()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Cập nhật vào danh sách</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Cài đặt API Key & Proxy tùy chọn -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="px-5 py-3.5 bg-studio-850 border-b border-studio-700 flex items-center justify-between">
+                <h3 class="font-semibold text-sm text-white flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i>
+                    Cấu hình API & Proxy Tải Video
+                </h3>
+                <button onclick="toggleSettingsModal()" class="text-zinc-400 hover:text-white p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-indigo-200 leading-relaxed">
+                    <strong>Mặc định:</strong> Ứng dụng đã tích hợp sẵn <strong>Gemini AI</strong> hoạt động ngay. Bạn có thể lưu API Key riêng hoặc Proxy tải media trên trình duyệt (localStorage).
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Engine xử lý ưu tiên</label>
+                    <select id="engine-select" class="w-full bg-studio-950 border border-studio-700 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500">
+                        <option value="gemini" selected>Google Gemini 3 Flash (Tích hợp sẵn)</option>
+                        <option value="whisper">OpenAI Whisper API (Cần nhập OpenAI Key)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Gemini / Custom API Key (Tùy chọn)</label>
+                    <input type="password" id="custom-api-key-input" placeholder="Để trống để dùng API tích hợp sẵn..." class="w-full bg-studio-950 border border-studio-700 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Proxy / Backend Endpoint tùy chỉnh (Tùy chọn)</label>
+                    <input type="url" id="proxy-endpoint-input" placeholder="Ví dụ: https://proxy.domain.com/fetch?url=" class="w-full bg-studio-950 border border-studio-700 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500">
+                    <p class="text-[11px] text-zinc-500 mt-1">App sẽ nối URL mục tiêu vào cuối endpoint nếu link trực tiếp gặp chặn CORS.</p>
+                </div>
+            </div>
+            <div class="px-5 py-3.5 bg-studio-850 border-t border-studio-700 flex justify-end gap-2">
+                <button onclick="toggleSettingsModal()" class="px-4 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-medium text-zinc-300">Hủy</button>
+                <button onclick="saveSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Lưu cấu hình</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Xuất bản Kịch bản chi tiết (Markdown, TXT, HTML In/PDF, Copy) -->
+    <div id="publish-script-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[88vh]">
+            <div class="px-5 py-3.5 bg-studio-850 border-b border-studio-700 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="book-open-check" class="w-4 h-4 text-emerald-400"></i>
+                    <h3 class="font-semibold text-sm text-white">Xuất bản Kịch bản Video chi tiết</h3>
+                </div>
+                <button onclick="closePublishScriptModal()" class="text-zinc-400 hover:text-white p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-5 flex-1 overflow-y-auto space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 bg-studio-950 p-1 rounded-xl border border-studio-700">
+                        <button id="pub-fmt-md" onclick="switchPublishFormat('md')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white">Markdown (.MD)</button>
+                        <button id="pub-fmt-txt" onclick="switchPublishFormat('txt')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200">Văn bản (.TXT)</button>
+                        <button id="pub-fmt-html" onclick="switchPublishFormat('html')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200">Bản in / Web (.HTML)</button>
+                    </div>
+                    <span class="text-xs text-zinc-400">Xem trước tài liệu xuất bản</span>
+                </div>
+
+                <pre id="publish-preview-box" class="w-full bg-studio-950 border border-studio-700 rounded-xl p-4 font-mono text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed max-h-[42vh] overflow-y-auto"></pre>
+            </div>
+
+            <div class="px-5 py-3.5 bg-studio-850 border-t border-studio-700 flex flex-wrap items-center justify-between gap-2">
+                <button onclick="copyPublishedScript()" class="px-4 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-600 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    <span>Sao chép nội dung</span>
+                </button>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="closePublishScriptModal()" class="px-4 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-medium text-zinc-300">Đóng</button>
+                    <button onclick="downloadPublishedScript()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span id="btn-download-published-label">Tải file .MD</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. KHỞI TẠO TRẠNG THÁI (STATE MANAGEMENT)
+        // =========================================================================
+        let state = {
+            inputMode: 'file', // 'file' hoặc 'link'
+            mediaType: null,   // 'video', 'audio', 'social'
+            mediaFile: null,   // Đối tượng File hoặc Blob đã tải về
+            mediaUrl: '',      // ObjectURL hoặc URL trực tiếp
+            sourceUrl: '',     // URL gốc người dùng nhập
+            fileName: 'phu_de_video',
+            subtitles: [],     // Mảng các object: { id, startTime (giây), endTime (giây), text }
+            scriptData: null,  // { title, summary, audience, tone, durationText, scenes: [...] }
+            scriptEditMode: true,
+            publishFormat: 'md',
+            activeWorkspaceTab: 'srt',
+            activeSubtitleId: null,
+            customApiKey: '',
+            proxyEndpoint: '',
+            engine: 'gemini',
+            currentStep: 1
+        };
+
+        // Khởi tạo icons Lucide khi tải trang
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            loadSavedConfig();
+            setupDragAndDrop();
+            setupMediaTimeSync();
+            setPipelineStep(1);
+        });
+
+        function loadSavedConfig() {
+            try {
+                const savedKey = localStorage.getItem('substudio_api_key') || '';
+                const savedProxy = localStorage.getItem('substudio_proxy_url') || '';
+                const savedEngine = localStorage.getItem('substudio_engine') || 'gemini';
+                state.customApiKey = savedKey;
+                state.proxyEndpoint = savedProxy;
+                state.engine = savedEngine;
+
+                const keyInput = document.getElementById('custom-api-key-input');
+                const proxyInput = document.getElementById('proxy-endpoint-input');
+                const engineSelect = document.getElementById('engine-select');
+                if (keyInput) keyInput.value = savedKey;
+                if (proxyInput) proxyInput.value = savedProxy;
+                if (engineSelect) engineSelect.value = savedEngine;
+            } catch (e) {
+                // Bỏ qua nếu môi trường chặn localStorage
+            }
+        }
+
+        function setPipelineStep(stepNumber) {
+            state.currentStep = stepNumber;
+            for (let i = 1; i <= 4; i++) {
+                const badge = document.getElementById(`step-badge-${i}`);
+                if (!badge) continue;
+                if (i < stepNumber) {
+                    badge.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 text-emerald-300 transition-all";
+                } else if (i === stepNumber) {
+                    badge.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-500/60 text-white transition-all shadow-xs";
+                } else {
+                    badge.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-studio-850/60 border border-studio-700/60 text-zinc-400 transition-all";
+                }
+            }
+        }
+
+        function switchWorkspaceTab(tab) {
+            state.activeWorkspaceTab = tab;
+            const tabSrt = document.getElementById('workspace-tab-srt');
+            const tabRaw = document.getElementById('workspace-tab-raw');
+            const tabScript = document.getElementById('workspace-tab-script');
+
+            const viewSrt = document.getElementById('subtitle-list-container');
+            const viewRaw = document.getElementById('raw-srt-workspace-view');
+            const viewScript = document.getElementById('detailed-script-view');
+
+            const actSrt = document.getElementById('srt-toolbar-actions');
+            const actRaw = document.getElementById('raw-toolbar-actions');
+            const actScript = document.getElementById('script-toolbar-actions');
+
+            const inactiveCls = "px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 flex items-center gap-1.5 transition";
+            tabSrt.className = inactiveCls;
+            tabRaw.className = inactiveCls;
+            tabScript.className = inactiveCls;
+
+            viewSrt.classList.add('hidden');
+            viewRaw.classList.add('hidden');
+            viewScript.classList.add('hidden');
+
+            actSrt.classList.add('hidden');
+            actRaw.classList.add('hidden');
+            actScript.classList.add('hidden');
+
+            if (tab === 'srt') {
+                tabSrt.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white border border-studio-700 flex items-center gap-1.5 transition";
+                viewSrt.classList.remove('hidden');
+                actSrt.classList.remove('hidden');
+            } else if (tab === 'raw') {
+                tabRaw.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white border border-studio-700 flex items-center gap-1.5 transition";
+                viewRaw.classList.remove('hidden');
+                actRaw.classList.remove('hidden');
+                document.getElementById('raw-srt-textarea').value = buildSrtString();
+            } else if (tab === 'script') {
+                tabScript.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white border border-studio-700 flex items-center gap-1.5 transition";
+                viewScript.classList.remove('hidden');
+                actScript.classList.remove('hidden');
+                renderDetailedScript();
+            }
+        }
+
+        // =========================================================================
+        // 2. TIỆN ÍCH THÔNG BÁO (TOAST SYSTEM - THAY THẾ ALERT)
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+                warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                info: 'bg-studio-850/95 border-indigo-500/50 text-zinc-100'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // =========================================================================
+        // 3. XỬ LÝ TABS & NẠP FILE / LINK VIDEO
+        // =========================================================================
+        function switchInputTab(tab) {
+            state.inputMode = tab;
+            const btnFile = document.getElementById('tab-btn-file');
+            const btnLink = document.getElementById('tab-btn-link');
+            const contentFile = document.getElementById('tab-content-file');
+            const contentLink = document.getElementById('tab-content-link');
+            const socialContextBox = document.getElementById('social-context-box');
+
+            if (tab === 'file') {
+                btnFile.className = "flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all bg-studio-800 text-white shadow-sm border border-studio-700";
+                btnLink.className = "flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200";
+                contentFile.classList.remove('hidden');
+                contentLink.classList.add('hidden');
+                socialContextBox.classList.add('hidden');
+            } else {
+                btnLink.className = "flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all bg-studio-800 text-white shadow-sm border border-studio-700";
+                btnFile.className = "flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-zinc-400 hover:text-zinc-200";
+                contentLink.classList.remove('hidden');
+                contentFile.classList.add('hidden');
+                if (state.mediaType === 'social') {
+                    socialContextBox.classList.remove('hidden');
+                }
+            }
+        }
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('file-input');
+
+            dropZone.addEventListener('click', () => fileInput.click());
+
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-indigo-500', 'bg-indigo-500/10');
+            });
+
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleFileSelected(e.dataTransfer.files[0]);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    handleFileSelected(e.target.files[0]);
+                }
+            });
+        }
+
+        function handleFileSelected(file) {
+            const validTypes = ['video/', 'audio/'];
+            const isValid = validTypes.some(t => file.type.startsWith(t)) || /\.(mp4|mov|webm|mp3|wav|m4a|ogg)$/i.test(file.name);
+
+            if (!isValid) {
+                showToast('Định dạng file không được hỗ trợ. Vui lòng chọn MP4, MOV, WEBM, MP3 hoặc WAV.', 'error');
+                return;
+            }
+
+            if (state.mediaUrl && state.mediaUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(state.mediaUrl);
+            }
+
+            state.mediaFile = file;
+            state.mediaUrl = URL.createObjectURL(file);
+            state.fileName = file.name.replace(/\.[^/.]+$/, "");
+            state.mediaType = file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg)$/i.test(file.name) ? 'audio' : 'video';
+
+            // Cập nhật giao diện thông tin file
+            const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            document.getElementById('file-name-display').textContent = file.name;
+            document.getElementById('file-meta-display').textContent = `${sizeMB} MB • ${state.mediaType === 'audio' ? 'Tệp Âm thanh' : 'Tệp Video'}`;
+            document.getElementById('selected-file-info').classList.remove('hidden');
+
+            // Hiển thị trình phát & cập nhật bước quy trình
+            activatePlayer(state.mediaType, state.mediaUrl, file.name);
+            setPipelineStep(2);
+            showToast(`Đã nạp tệp "${file.name}" (${sizeMB} MB) thành công!`, 'success');
+        }
+
+        async function handleUrlLoad() {
+            const urlInput = document.getElementById('video-url-input').value.trim();
+            const btnLoad = document.getElementById('btn-load-url');
+            const infoCard = document.getElementById('loaded-url-card');
+            const titleEl = document.getElementById('url-media-title');
+            const metaEl = document.getElementById('url-media-meta');
+            const saveBtn = document.getElementById('btn-save-url-media');
+
+            if (!urlInput) {
+                showToast('Vui lòng dán đường dẫn URL video hoặc audio.', 'warning');
+                return;
+            }
+
+            state.sourceUrl = urlInput;
+            setPipelineStep(1);
+            btnLoad.disabled = true;
+            btnLoad.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang tải...</span>`;
+            lucide.createIcons();
+
+            try {
+                // Kiểm tra YouTube
+                const ytMatch = urlInput.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+                if (ytMatch && ytMatch[1]) {
+                    state.mediaFile = null;
+                    state.mediaUrl = urlInput;
+                    state.mediaType = 'social';
+                    state.fileName = `youtube_${ytMatch[1]}`;
+
+                    activatePlayer('social', `https://www.youtube.com/embed/${ytMatch[1]}`);
+                    document.getElementById('social-context-box').classList.remove('hidden');
+                    infoCard.classList.remove('hidden');
+                    saveBtn.classList.add('hidden');
+                    titleEl.textContent = `YouTube Video (${ytMatch[1]})`;
+                    metaEl.textContent = 'Chế độ nhúng xem trước • Nhập chủ đề để AI tạo kịch bản & SRT';
+                    setPipelineStep(3);
+                    showToast('Đã nhúng YouTube! Hãy nhập mô tả nội dung để tạo Kịch bản & SRT.', 'info');
+                    return;
+                }
+
+                // Kiểm tra các nền tảng mạng xã hội / Drive bị giới hạn tải trực tiếp trên browser
+                if (/tiktok\.com|facebook\.com|fb\.watch|drive\.google\.com|instagram\.com/i.test(urlInput) && !state.proxyEndpoint) {
+                    state.mediaFile = null;
+                    state.mediaUrl = urlInput;
+                    state.mediaType = 'social';
+                    state.fileName = 'social_video_project';
+
+                    activatePlayer('placeholder-social');
+                    document.getElementById('social-context-box').classList.remove('hidden');
+                    infoCard.classList.remove('hidden');
+                    saveBtn.classList.add('hidden');
+                    titleEl.textContent = 'Liên kết nền tảng mạng xã hội / Drive';
+                    metaEl.textContent = 'Trình duyệt chặn tải trực tiếp • Nhập mô tả nội dung bên dưới để xử lý';
+                    setPipelineStep(3);
+                    showToast('Liên kết bị giới hạn tải trực tiếp bởi trình duyệt. Hãy nhập tóm tắt nội dung video.', 'warning');
+                    return;
+                }
+
+                // Thử tải trực tiếp về phiên làm việc (hoặc qua proxy nếu người dùng cấu hình)
+                const fetchTargets = [urlInput];
+                if (state.proxyEndpoint) {
+                    const sep = state.proxyEndpoint.includes('?') || state.proxyEndpoint.endsWith('=') || state.proxyEndpoint.endsWith('/') ? '' : '?url=';
+                    fetchTargets.push(`${state.proxyEndpoint}${sep}${encodeURIComponent(urlInput)}`);
+                }
+
+                let downloadedBlob = null;
+                for (const target of fetchTargets) {
+                    try {
+                        const res = await fetch(target);
+                        if (res.ok) {
+                            const b = await res.blob();
+                            if (b && b.size > 0 && (b.type.startsWith('video/') || b.type.startsWith('audio/') || /\.(mp4|webm|mov|mp3|wav|m4a|ogg)/i.test(urlInput) || b.type === 'application/octet-stream')) {
+                                downloadedBlob = b;
+                                break;
+                            }
+                        }
+                    } catch (e) {
+                        // Thử phương án tiếp theo
+                    }
+                }
+
+                if (downloadedBlob) {
+                    if (state.mediaUrl && state.mediaUrl.startsWith('blob:')) {
+                        URL.revokeObjectURL(state.mediaUrl);
+                    }
+                    const isAudio = downloadedBlob.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg)(\?.*)?$/i.test(urlInput);
+                    const ext = isAudio ? 'mp3' : 'mp4';
+                    const cleanBase = extractFileNameFromUrl(urlInput) || `video_tai_ve`;
+                    const wrappedFile = new File([downloadedBlob], `${cleanBase}.${ext}`, {
+                        type: downloadedBlob.type || (isAudio ? 'audio/mpeg' : 'video/mp4')
+                    });
+
+                    state.mediaFile = wrappedFile;
+                    state.mediaUrl = URL.createObjectURL(wrappedFile);
+                    state.mediaType = isAudio ? 'audio' : 'video';
+                    state.fileName = cleanBase;
+
+                    const sizeMB = (wrappedFile.size / (1024 * 1024)).toFixed(2);
+                    document.getElementById('social-context-box').classList.add('hidden');
+                    infoCard.classList.remove('hidden');
+                    saveBtn.classList.remove('hidden');
+                    titleEl.textContent = wrappedFile.name;
+                    metaEl.textContent = `Đã tải về phiên làm việc (${sizeMB} MB) • Sẵn sàng bóc băng & làm kịch bản`;
+                    activatePlayer(state.mediaType, state.mediaUrl, wrappedFile.name);
+                    setPipelineStep(2);
+                    showToast(`Đã tải thành công "${wrappedFile.name}" (${sizeMB} MB) về ứng dụng!`, 'success');
+                } else {
+                    // Fallback: Vẫn cho phép phát preview nếu là link .mp4/.mp3 trực tiếp
+                    const isAudio = /\.(mp3|wav|m4a|ogg)(\?.*)?$/i.test(urlInput);
+                    state.mediaFile = null;
+                    state.mediaUrl = urlInput;
+                    state.mediaType = isAudio ? 'audio' : 'video';
+                    state.fileName = extractFileNameFromUrl(urlInput) || 'video_tu_link';
+
+                    infoCard.classList.remove('hidden');
+                    saveBtn.classList.add('hidden');
+                    titleEl.textContent = state.fileName;
+                    metaEl.textContent = 'Phát qua luồng URL trực tiếp (Nếu không thể tách audio do CORS, hãy tải file về máy)';
+                    activatePlayer(state.mediaType, urlInput, urlInput);
+                    setPipelineStep(2);
+                    showToast('Đã nạp liên kết media. Bạn có thể bấm phát xem trước hoặc bóc băng.', 'info');
+                }
+            } finally {
+                btnLoad.disabled = false;
+                btnLoad.innerHTML = `<i data-lucide="download-cloud" class="w-4 h-4"></i><span>Tải & Nạp</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function extractFileNameFromUrl(rawUrl) {
+            try {
+                const parsed = new URL(rawUrl);
+                const lastSeg = parsed.pathname.split('/').filter(Boolean).pop() || '';
+                return decodeURIComponent(lastSeg.replace(/\.[^/.]+$/, '')).replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40);
+            } catch (e) {
+                return 'video_media';
+            }
+        }
+
+        function downloadLoadedMedia() {
+            if (!state.mediaUrl) {
+                showToast('Chưa có file video/audio nào được nạp để lưu về máy.', 'warning');
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = state.mediaUrl;
+            const ext = state.mediaFile?.name?.split('.').pop() || (state.mediaType === 'audio' ? 'mp3' : 'mp4');
+            a.download = state.mediaFile?.name || `${state.fileName || 'media'}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast('Đang tải file media về máy tính của bạn...', 'success');
+        }
+
+        function activatePlayer(type, src = '', title = '') {
+            const placeholder = document.getElementById('player-placeholder');
+            const videoPlayer = document.getElementById('main-video-player');
+            const audioWrapper = document.getElementById('main-audio-wrapper');
+            const audioPlayer = document.getElementById('main-audio-player');
+            const socialIframe = document.getElementById('social-iframe-player');
+
+            // Ẩn tất cả trước
+            placeholder.classList.add('hidden');
+            videoPlayer.classList.add('hidden');
+            audioWrapper.classList.add('hidden');
+            socialIframe.classList.add('hidden');
+
+            videoPlayer.pause();
+            audioPlayer.pause();
+            socialIframe.src = '';
+
+            if (type === 'video') {
+                videoPlayer.src = src;
+                videoPlayer.classList.remove('hidden');
+            } else if (type === 'audio') {
+                audioPlayer.src = src;
+                document.getElementById('audio-title-overlay').textContent = title || 'Audio Stream';
+                audioWrapper.classList.remove('hidden');
+            } else if (type === 'social') {
+                socialIframe.src = src;
+                socialIframe.classList.remove('hidden');
+            } else {
+                placeholder.classList.remove('hidden');
+            }
+        }
+
+        function clearMedia() {
+            if (state.mediaUrl && state.mediaUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(state.mediaUrl);
+            }
+            state.mediaFile = null;
+            state.mediaUrl = '';
+            state.sourceUrl = '';
+            state.mediaType = null;
+            document.getElementById('file-input').value = '';
+            document.getElementById('selected-file-info').classList.add('hidden');
+            document.getElementById('loaded-url-card').classList.add('hidden');
+            setPipelineStep(1);
+            activatePlayer('none');
+        }
+
+        // =========================================================================
+        // 4. ĐỒNG BỘ THỜI GIAN GIỮA VIDEO/AUDIO VÀ DANH SÁCH PHỤ ĐỀ
+        // =========================================================================
+        function setupMediaTimeSync() {
+            const videoPlayer = document.getElementById('main-video-player');
+            const audioPlayer = document.getElementById('main-audio-player');
+
+            const onTimeUpdate = (currentTime) => {
+                document.getElementById('current-time-badge').textContent = formatSrtTime(currentTime);
+                syncSubtitleHighlight(currentTime);
+            };
+
+            videoPlayer.addEventListener('timeupdate', () => onTimeUpdate(videoPlayer.currentTime));
+            audioPlayer.addEventListener('timeupdate', () => onTimeUpdate(audioPlayer.currentTime));
+        }
+
+        function syncSubtitleHighlight(currentTime) {
+            const overlay = document.getElementById('live-subtitle-overlay');
+            const overlayText = document.getElementById('live-subtitle-text');
+
+            const currentSub = state.subtitles.find(s => currentTime >= s.startTime && currentTime <= s.endTime);
+
+            // Cập nhật lớp phủ phụ đề trực tiếp trên video
+            if (currentSub && currentSub.text.trim()) {
+                overlay.classList.remove('hidden');
+                overlayText.textContent = currentSub.text;
+            } else {
+                overlay.classList.add('hidden');
+            }
+
+            // Highlight dòng tương ứng trong danh sách
+            const newActiveId = currentSub ? currentSub.id : null;
+            if (newActiveId !== state.activeSubtitleId) {
+                if (state.activeSubtitleId) {
+                    const prevEl = document.getElementById(`sub-card-${state.activeSubtitleId}`);
+                    if (prevEl) prevEl.classList.remove('subtitle-active');
+                }
+                if (newActiveId) {
+                    const currEl = document.getElementById(`sub-card-${newActiveId}`);
+                    if (currEl) {
+                        currEl.classList.add('subtitle-active');
+                        currEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                }
+                state.activeSubtitleId = newActiveId;
+            }
+        }
+
+        function seekMediaTo(seconds) {
+            const videoPlayer = document.getElementById('main-video-player');
+            const audioPlayer = document.getElementById('main-audio-player');
+
+            if (state.mediaType === 'video' && !videoPlayer.classList.contains('hidden')) {
+                videoPlayer.currentTime = seconds;
+                videoPlayer.play().catch(() => {});
+            } else if (state.mediaType === 'audio' && !audioPlayer.classList.contains('hidden')) {
+                audioPlayer.currentTime = seconds;
+                audioPlayer.play().catch(() => {});
+            } else {
+                document.getElementById('current-time-badge').textContent = formatSrtTime(seconds);
+                syncSubtitleHighlight(seconds);
+            }
+        }
+
+        // =========================================================================
+        // 5. TRÍCH XUẤT ÂM THANH & GỌI GEMINI API BÓC BĂNG THỰC TẾ
+        // =========================================================================
+        async function startTranscription() {
+            const btn = document.getElementById('btn-transcribe');
+            const btnText = document.getElementById('btn-transcribe-text');
+            const progressWrapper = document.getElementById('progress-wrapper');
+            const language = document.getElementById('language-select').value;
+            const style = document.getElementById('segment-style-select').value;
+
+            // Kiểm tra điều kiện đầu vào
+            if (state.inputMode === 'file' && !state.mediaFile) {
+                showToast('Vui lòng chọn hoặc kéo thả một file Video/Audio trước!', 'warning');
+                return;
+            }
+            if (state.inputMode === 'link' && !state.mediaUrl) {
+                showToast('Vui lòng dán đường dẫn Video và nhấn "Nạp Link" trước!', 'warning');
+                return;
+            }
+
+            // Khóa nút và hiển thị tiến trình
+            btn.disabled = true;
+            btnText.textContent = 'Đang xử lý bằng AI...';
+            progressWrapper.classList.remove('hidden');
+            setPipelineStep(2);
+
+            try {
+                if (state.mediaFile) {
+                    // BƯỚC 2: Trích xuất âm thanh WAV nhẹ (16kHz mono) từ file Video/Audio đã tải/nạp
+                    updateProgress(20, 'Bước 2/3: Đang trích xuất âm thanh chuẩn 16kHz...');
+                    const audioBase64 = await extractOptimizedAudioBase64(state.mediaFile);
+
+                    setPipelineStep(3);
+                    updateProgress(55, 'Bước 3/3: Gemini AI đang bóc băng & canh mốc thời gian SRT...');
+                    const generatedSubtitles = await callGeminiForTranscription({
+                        audioBase64: audioBase64,
+                        mimeType: 'audio/wav',
+                        language,
+                        style
+                    });
+
+                    updateProgress(95, 'Đang đồng bộ mốc thời gian SRT...');
+                    state.subtitles = generatedSubtitles;
+                    renderSubtitleList();
+                    switchWorkspaceTab('srt');
+                    setPipelineStep(3);
+                    showToast(`Hoàn tất! Đã bóc băng ${state.subtitles.length} dòng phụ đề SRT.`, 'success');
+
+                } else if (state.inputMode === 'link' && state.mediaUrl) {
+                    if (state.mediaType === 'social') {
+                        const topic = document.getElementById('social-topic-input').value.trim();
+                        if (!topic) {
+                            throw new Error('Với link mạng xã hội (YouTube/TikTok), vui lòng nhập mô tả chủ đề video vào ô bên trên để AI tạo phụ đề SRT.');
+                        }
+                        setPipelineStep(3);
+                        updateProgress(45, 'Đang phân tích chủ đề & tạo cấu trúc phụ đề SRT...');
+                        const generatedSubtitles = await callGeminiForTopicSrt({
+                            topic,
+                            url: state.mediaUrl,
+                            language,
+                            style
+                        });
+                        updateProgress(95, 'Đang định dạng SRT...');
+                        state.subtitles = generatedSubtitles;
+                        renderSubtitleList();
+                        switchWorkspaceTab('srt');
+                        setPipelineStep(3);
+                        showToast('Đã tạo phụ đề SRT theo chủ đề video!', 'success');
+                    } else {
+                        // Thử tải blob trực tiếp từ URL để trích xuất âm thanh
+                        updateProgress(20, 'Bước 2/3: Đang tải luồng dữ liệu từ URL trực tiếp...');
+                        const response = await fetch(state.mediaUrl);
+                        if (!response.ok) throw new Error('Không thể tải file từ URL này do máy chủ nguồn chặn CORS. Hãy tải video về máy rồi dùng tab "Tải file Video/Audio".');
+                        const blob = await response.blob();
+                        updateProgress(45, 'Bước 2/3: Đang tách âm thanh từ luồng tải về...');
+                        const audioBase64 = await extractOptimizedAudioBase64(blob);
+                        setPipelineStep(3);
+                        updateProgress(70, 'Bước 3/3: Gemini AI đang nhận diện giọng nói...');
+                        const generatedSubtitles = await callGeminiForTranscription({
+                            audioBase64,
+                            mimeType: 'audio/wav',
+                            language,
+                            style
+                        });
+                        state.subtitles = generatedSubtitles;
+                        renderSubtitleList();
+                        switchWorkspaceTab('srt');
+                        setPipelineStep(3);
+                        showToast(`Hoàn tất! Đã bóc băng ${state.subtitles.length} dòng phụ đề từ liên kết.`, 'success');
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                showToast(err.message || 'Có lỗi xảy ra khi xử lý. Vui lòng thử lại.', 'error');
+            } finally {
+                updateProgress(100, 'Hoàn tất');
+                setTimeout(() => {
+                    progressWrapper.classList.add('hidden');
+                    btn.disabled = false;
+                    btnText.textContent = '1. Bóc băng SRT';
+                }, 600);
+            }
+        }
+
+        // =========================================================================
+        // 5B. TẠO & XUẤT BẢN KỊCH BẢN CHI TIẾT CỦA VIDEO (STEP 4)
+        // =========================================================================
+        async function generateDetailedScript() {
+            const btnScript = document.getElementById('btn-generate-script');
+            const btnLabel = document.getElementById('btn-script-text');
+            const progressWrapper = document.getElementById('progress-wrapper');
+            const language = document.getElementById('language-select').value;
+            const topicHint = document.getElementById('social-topic-input')?.value?.trim() || '';
+
+            const hasSrt = state.subtitles && state.subtitles.length > 0;
+            const hasMediaFile = !!state.mediaFile;
+            const hasLinkOrTopic = !!(state.sourceUrl || state.mediaUrl || topicHint);
+
+            if (!hasSrt && !hasMediaFile && !hasLinkOrTopic) {
+                showToast('Vui lòng nạp video/link, bóc băng SRT hoặc nhập mô tả nội dung trước khi tạo kịch bản!', 'warning');
+                return;
+            }
+
+            btnScript.disabled = true;
+            btnLabel.textContent = 'Đang dựng kịch bản...';
+            progressWrapper.classList.remove('hidden');
+            setPipelineStep(4);
+
+            try {
+                let audioBase64 = '';
+                if (hasMediaFile) {
+                    updateProgress(25, 'Bước 4: Đang đọc tín hiệu âm thanh để phân tích phân cảnh...');
+                    audioBase64 = await extractOptimizedAudioBase64(state.mediaFile);
+                }
+
+                updateProgress(65, 'Bước 4: Gemini AI đang biên tập Kịch bản chi tiết từng cảnh...');
+
+                const srtSummaryText = hasSrt
+                    ? state.subtitles.map((s, idx) => `[#${idx + 1} | ${formatShortTime(s.startTime)} - ${formatShortTime(s.endTime)}] ${s.text}`).join('\n')
+                    : '(Chưa có phụ đề SRT)';
+
+                const prompt = `Bạn là Biên kịch & Đạo diễn sản xuất video chuyên nghiệp.
+Hãy phân tích dữ liệu video dưới đây và xuất bản một **Kịch bản chi tiết hoàn chỉnh** bằng ${language === 'Tự động nhận diện' ? 'Tiếng Việt' : language}.
+
+Thông tin nguồn:
+- Tên tệp / Nguồn: ${state.fileName || 'Video dự án'}
+- Liên kết gốc: ${state.sourceUrl || 'Tệp tải lên trực tiếp'}
+- Mô tả / Chủ đề bổ sung: ${topicHint || 'Không có mô tả thêm'}
+- Bản phụ đề SRT (nếu có):
+${srtSummaryText}
+
+Hãy trả về JSON chuẩn theo schema gồm:
+- title: Tiêu đề kịch bản hấp dẫn, rõ ràng
+- summary: Tóm tắt nội dung chính, thông điệp cốt lõi và cấu trúc video
+- audience: Đối tượng khán giả mục tiêu
+- tone: Tone giọng và phong cách thể hiện
+- durationText: Tổng thời lượng ước tính (ví dụ "01:45" hoặc "03:20")
+- scenes: Mảng các phân cảnh (tối thiểu 4 cảnh, chia mốc thời gian rõ ràng liên tục), mỗi cảnh có:
+  * sceneNumber: Số thứ tự cảnh (1, 2, 3...)
+  * timeRange: Khoảng thời gian (ví dụ "00:00 - 00:25")
+  * startSec: Giây bắt đầu dạng số (ví dụ 0)
+  * visual: Mô tả hình ảnh, góc máy, bối cảnh, đồ họa/text màn hình
+  * dialogue: Lời thoại / Voiceover / Nhân vật nói trong cảnh
+  * audioSfx: Nhạc nền (BGM), hiệu ứng âm thanh (SFX)
+  * directorNote: Ghi chú đạo diễn, nhịp dựng, chuyển cảnh`;
+
+                const parts = [{ text: prompt }];
+                if (audioBase64) {
+                    parts.push({
+                        inlineData: {
+                            mimeType: 'audio/wav',
+                            data: audioBase64
+                        }
+                    });
+                }
+
+                const apiKey = state.customApiKey || "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ role: "user", parts }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                summary: { type: "STRING" },
+                                audience: { type: "STRING" },
+                                tone: { type: "STRING" },
+                                durationText: { type: "STRING" },
+                                scenes: {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            sceneNumber: { type: "INTEGER" },
+                                            timeRange: { type: "STRING" },
+                                            startSec: { type: "NUMBER" },
+                                            visual: { type: "STRING" },
+                                            dialogue: { type: "STRING" },
+                                            audioSfx: { type: "STRING" },
+                                            directorNote: { type: "STRING" }
+                                        },
+                                        required: ["sceneNumber", "timeRange", "startSec", "visual", "dialogue", "audioSfx", "directorNote"]
+                                    }
+                                }
+                            },
+                            required: ["title", "summary", "audience", "tone", "durationText", "scenes"]
+                        }
+                    }
+                };
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error('Không nhận được dữ liệu kịch bản từ AI.');
+
+                const parsedScript = JSON.parse(rawJson);
+                state.scriptData = {
+                    title: parsedScript.title || `Kịch bản - ${state.fileName}`,
+                    summary: parsedScript.summary || '',
+                    audience: parsedScript.audience || 'Khán giả đại chúng',
+                    tone: parsedScript.tone || 'Rõ ràng, cuốn hút',
+                    durationText: parsedScript.durationText || '01:00',
+                    scenes: (parsedScript.scenes || []).map((sc, idx) => ({
+                        id: Date.now() + idx,
+                        sceneNumber: Number(sc.sceneNumber) || idx + 1,
+                        timeRange: sc.timeRange || '00:00 - 00:15',
+                        startSec: Number(sc.startSec) || idx * 15,
+                        visual: sc.visual || '',
+                        dialogue: sc.dialogue || '',
+                        audioSfx: sc.audioSfx || '',
+                        directorNote: sc.directorNote || ''
+                    }))
+                };
+
+                updateProgress(95, 'Đang hiển thị Kịch bản chi tiết...');
+                switchWorkspaceTab('script');
+                renderDetailedScript();
+                setPipelineStep(4);
+                showToast(`Đã xuất bản Kịch bản chi tiết (${state.scriptData.scenes.length} phân cảnh)!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(err.message || 'Lỗi khi tạo kịch bản chi tiết.', 'error');
+            } finally {
+                updateProgress(100, 'Hoàn tất');
+                setTimeout(() => {
+                    progressWrapper.classList.add('hidden');
+                    btnScript.disabled = false;
+                    btnLabel.textContent = '2. Tạo Kịch bản chi tiết';
+                }, 600);
+            }
+        }
+
+        function formatShortTime(sec) {
+            const s = Math.max(0, Math.floor(Number(sec) || 0));
+            const m = Math.floor(s / 60);
+            const rem = s % 60;
+            return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+
+        function renderDetailedScript() {
+            const emptyEl = document.getElementById('empty-script-state');
+            const wrapperEl = document.getElementById('script-content-wrapper');
+            const scenesContainer = document.getElementById('script-scenes-list');
+
+            if (!state.scriptData || !Array.isArray(state.scriptData.scenes)) {
+                emptyEl.classList.remove('hidden');
+                wrapperEl.classList.add('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            wrapperEl.classList.remove('hidden');
+
+            document.getElementById('script-title-input').value = state.scriptData.title || '';
+            document.getElementById('script-summary-input').value = state.scriptData.summary || '';
+            document.getElementById('script-audience-input').value = state.scriptData.audience || '';
+            document.getElementById('script-tone-input').value = state.scriptData.tone || '';
+            document.getElementById('script-duration-badge').textContent = `Thời lượng: ${state.scriptData.durationText || '00:00'}`;
+            document.getElementById('script-tone-badge').textContent = state.scriptData.tone || 'Chuyên nghiệp';
+
+            const isEdit = state.scriptEditMode;
+
+            scenesContainer.innerHTML = state.scriptData.scenes.map((scene, idx) => `
+                <div class="bg-studio-850 border border-studio-700/80 rounded-2xl p-4 space-y-3 hover:border-cyan-500/40 transition">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-studio-700/60">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-mono text-xs font-bold border border-cyan-500/30">
+                                CẢNH ${idx + 1}
+                            </span>
+                            ${isEdit
+                                ? `<input type="text" value="${escapeHtml(scene.timeRange)}" oninput="updateSceneField(${scene.id}, 'timeRange', this.value)" class="w-32 bg-studio-950 border border-studio-700 rounded-lg px-2 py-1 font-mono text-xs text-zinc-200 focus:outline-none focus:border-cyan-500">`
+                                : `<span class="font-mono text-xs text-zinc-300 bg-studio-950 px-2.5 py-1 rounded-lg border border-studio-700">${escapeHtml(scene.timeRange)}</span>`
+                            }
+                            <button onclick="seekMediaTo(${scene.startSec || 0})" class="px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 text-xs font-medium flex items-center gap-1 transition" title="Nhảy tới mốc thời gian này trên trình phát">
+                                <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+                                <span>Xem mốc</span>
+                            </button>
+                        </div>
+
+                        <button onclick="deleteScriptScene(${scene.id})" class="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Xóa cảnh này">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div class="bg-studio-950/70 border border-studio-800 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-indigo-300 mb-1 flex items-center gap-1.5">
+                                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                                <span>Hình ảnh / Bối cảnh (Visual)</span>
+                            </div>
+                            ${isEdit
+                                ? `<textarea rows="2" oninput="updateSceneField(${scene.id}, 'visual', this.value)" class="w-full bg-transparent text-zinc-200 focus:outline-none resize-none leading-relaxed">${escapeHtml(scene.visual)}</textarea>`
+                                : `<p class="text-zinc-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(scene.visual)}</p>`
+                            }
+                        </div>
+
+                        <div class="bg-studio-950/70 border border-studio-800 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-emerald-300 mb-1 flex items-center gap-1.5">
+                                <i data-lucide="message-square-quote" class="w-3.5 h-3.5"></i>
+                                <span>Lời thoại / Voiceover (Dialogue)</span>
+                            </div>
+                            ${isEdit
+                                ? `<textarea rows="2" oninput="updateSceneField(${scene.id}, 'dialogue', this.value)" class="w-full bg-transparent text-zinc-200 focus:outline-none resize-none leading-relaxed">${escapeHtml(scene.dialogue)}</textarea>`
+                                : `<p class="text-zinc-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(scene.dialogue)}</p>`
+                            }
+                        </div>
+
+                        <div class="bg-studio-950/70 border border-studio-800 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-cyan-300 mb-1 flex items-center gap-1.5">
+                                <i data-lucide="music" class="w-3.5 h-3.5"></i>
+                                <span>Nhạc nền & Hiệu ứng âm thanh (SFX)</span>
+                            </div>
+                            ${isEdit
+                                ? `<textarea rows="2" oninput="updateSceneField(${scene.id}, 'audioSfx', this.value)" class="w-full bg-transparent text-zinc-200 focus:outline-none resize-none leading-relaxed">${escapeHtml(scene.audioSfx)}</textarea>`
+                                : `<p class="text-zinc-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(scene.audioSfx)}</p>`
+                            }
+                        </div>
+
+                        <div class="bg-studio-950/70 border border-studio-800 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-amber-300 mb-1 flex items-center gap-1.5">
+                                <i data-lucide="megaphone" class="w-3.5 h-3.5"></i>
+                                <span>Ghi chú Đạo diễn / Dựng phim</span>
+                            </div>
+                            ${isEdit
+                                ? `<textarea rows="2" oninput="updateSceneField(${scene.id}, 'directorNote', this.value)" class="w-full bg-transparent text-zinc-200 focus:outline-none resize-none leading-relaxed">${escapeHtml(scene.directorNote)}</textarea>`
+                                : `<p class="text-zinc-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(scene.directorNote)}</p>`
+                            }
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function toggleScriptEditMode() {
+            state.scriptEditMode = !state.scriptEditMode;
+            const label = document.getElementById('script-edit-label');
+            if (label) {
+                label.textContent = state.scriptEditMode ? 'Chế độ Xem trước' : 'Chế độ Sửa';
+            }
+            renderDetailedScript();
+        }
+
+        function updateScriptMeta(field, val) {
+            if (!state.scriptData) return;
+            state.scriptData[field] = val;
+            if (field === 'tone') {
+                document.getElementById('script-tone-badge').textContent = val || 'Chuyên nghiệp';
+            }
+        }
+
+        function updateSceneField(sceneId, field, val) {
+            if (!state.scriptData) return;
+            const scene = state.scriptData.scenes.find(s => s.id === sceneId);
+            if (scene) {
+                scene[field] = val;
+                if (field === 'timeRange') {
+                    const startPart = val.split('-')[0]?.trim() || '';
+                    const mmss = startPart.match(/^(\d{1,2}):(\d{2})$/);
+                    if (mmss) {
+                        scene.startSec = parseInt(mmss[1], 10) * 60 + parseInt(mmss[2], 10);
+                    }
+                }
+            }
+        }
+
+        function addScriptScene() {
+            if (!state.scriptData) {
+                state.scriptData = {
+                    title: `Kịch bản - ${state.fileName}`,
+                    summary: '',
+                    audience: 'Khán giả mục tiêu',
+                    tone: 'Tự nhiên, cuốn hút',
+                    durationText: '01:00',
+                    scenes: []
+                };
+            }
+            const nextNum = state.scriptData.scenes.length + 1;
+            const startSec = (nextNum - 1) * 15;
+            const endSec = nextNum * 15;
+            state.scriptData.scenes.push({
+                id: Date.now() + Math.random(),
+                sceneNumber: nextNum,
+                timeRange: `${formatShortTime(startSec)} - ${formatShortTime(endSec)}`,
+                startSec,
+                visual: 'Mô tả bối cảnh và góc quay mới...',
+                dialogue: 'Nội dung lời thoại phân cảnh...',
+                audioSfx: 'Nhạc nền nhẹ nhàng...',
+                directorNote: 'Chuyển cảnh mượt mà.'
+            });
+            state.scriptEditMode = true;
+            renderDetailedScript();
+        }
+
+        function deleteScriptScene(sceneId) {
+            if (!state.scriptData) return;
+            state.scriptData.scenes = state.scriptData.scenes.filter(s => s.id !== sceneId);
+            renderDetailedScript();
+        }
+
+        // Xây dựng nội dung xuất bản kịch bản theo định dạng MD / TXT / HTML
+        function buildPublishedScriptContent(format = 'md') {
+            const d = state.scriptData;
+            if (!d) return '';
+
+            const scenes = d.scenes || [];
+
+            if (format === 'txt') {
+                let out = `====================================================\n`;
+                out += `KỊCH BẢN VIDEO CHI TIẾT: ${(d.title || '').toUpperCase()}\n`;
+                out += `====================================================\n`;
+                out += `Thời lượng: ${d.durationText || 'N/A'}\n`;
+                out += `Đối tượng: ${d.audience || 'N/A'}\n`;
+                out += `Tone giọng: ${d.tone || 'N/A'}\n`;
+                out += `Tóm tắt: ${d.summary || ''}\n\n`;
+
+                scenes.forEach((sc, idx) => {
+                    out += `--- CẢNH ${idx + 1} [${sc.timeRange}] ---\n`;
+                    out += `• Hình ảnh / Bối cảnh: ${sc.visual}\n`;
+                    out += `• Lời thoại / VO: ${sc.dialogue}\n`;
+                    out += `• Nhạc nền & SFX: ${sc.audioSfx}\n`;
+                    out += `• Ghi chú đạo diễn: ${sc.directorNote}\n\n`;
+                });
+                return out.trim();
+            }
+
+            if (format === 'html') {
+                const rowsHtml = scenes.map((sc, idx) => `
+                    <tr>
+                        <td style="padding:10px;border:1px solid #cbd5e1;font-weight:700;white-space:nowrap;">Cảnh ${idx + 1}<br><span style="color:#475569;font-size:12px;">${escapeHtml(sc.timeRange)}</span></td>
+                        <td style="padding:10px;border:1px solid #cbd5e1;">${escapeHtml(sc.visual).replace(/\n/g, '<br>')}</td>
+                        <td style="padding:10px;border:1px solid #cbd5e1;">${escapeHtml(sc.dialogue).replace(/\n/g, '<br>')}</td>
+                        <td style="padding:10px;border:1px solid #cbd5e1;">${escapeHtml(sc.audioSfx).replace(/\n/g, '<br>')}</td>
+                        <td style="padding:10px;border:1px solid #cbd5e1;">${escapeHtml(sc.directorNote).replace(/\n/g, '<br>')}</td>
+                    </tr>
+                `).join('');
+
+                return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>${escapeHtml(d.title || 'Kịch bản chi tiết')}</title>
+<style>
+  body { font-family: 'Inter', Arial, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
+  h1 { margin-bottom: 6px; font-size: 24px; }
+  .meta { background: #f1f5f9; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #1e293b; color: #ffffff; text-align: left; padding: 10px; border: 1px solid #1e293b; }
+  @media print { body { margin: 12px; } }
+</style>
+</head>
+<body>
+  <h1>${escapeHtml(d.title || 'Kịch bản chi tiết')}</h1>
+  <div class="meta">
+    <p><strong>Thời lượng:</strong> ${escapeHtml(d.durationText || '')} &nbsp;|&nbsp; <strong>Đối tượng:</strong> ${escapeHtml(d.audience || '')} &nbsp;|&nbsp; <strong>Tone:</strong> ${escapeHtml(d.tone || '')}</p>
+    <p style="margin-bottom:0;"><strong>Tóm tắt:</strong> ${escapeHtml(d.summary || '')}</p>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Cảnh & Thời gian</th>
+        <th>Hình ảnh / Bối cảnh</th>
+        <th>Lời thoại / VO</th>
+        <th>Nhạc nền & SFX</th>
+        <th>Ghi chú Đạo diễn</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+</body>
+</html>`;
+            }
+
+            // Mặc định: Markdown (.md)
+            let md = `# 🎬 Kịch bản chi tiết: ${d.title || 'Video dự án'}\n\n`;
+            md += `- **Thời lượng:** ${d.durationText || 'N/A'}\n`;
+            md += `- **Đối tượng khán giả:** ${d.audience || 'N/A'}\n`;
+            md += `- **Tone / Phong cách:** ${d.tone || 'N/A'}\n`;
+            md += `- **Tóm tắt nội dung:** ${d.summary || ''}\n\n`;
+            md += `---\n\n`;
+            md += `## Bảng phân cảnh chi tiết\n\n`;
+
+            scenes.forEach((sc, idx) => {
+                md += `### Cảnh ${idx + 1} (${sc.timeRange})\n`;
+                md += `- **Hình ảnh / Bối cảnh:** ${sc.visual}\n`;
+                md += `- **Lời thoại / Voiceover:** ${sc.dialogue}\n`;
+                md += `- **Nhạc nền & SFX:** ${sc.audioSfx}\n`;
+                md += `- **Ghi chú đạo diễn:** ${sc.directorNote}\n\n`;
+            });
+
+            return md.trim();
+        }
+
+        function openPublishScriptModal() {
+            if (!state.scriptData || !state.scriptData.scenes || state.scriptData.scenes.length === 0) {
+                showToast('Chưa có kịch bản chi tiết để xuất bản. Hãy nhấn "2. Tạo Kịch bản chi tiết" trước!', 'warning');
+                return;
+            }
+            document.getElementById('publish-script-modal').classList.remove('hidden');
+            switchPublishFormat(state.publishFormat || 'md');
+            lucide.createIcons();
+        }
+
+        function closePublishScriptModal() {
+            document.getElementById('publish-script-modal').classList.add('hidden');
+        }
+
+        function switchPublishFormat(fmt) {
+            state.publishFormat = fmt;
+            const btns = {
+                md: document.getElementById('pub-fmt-md'),
+                txt: document.getElementById('pub-fmt-txt'),
+                html: document.getElementById('pub-fmt-html')
+            };
+            Object.keys(btns).forEach(k => {
+                if (!btns[k]) return;
+                btns[k].className = k === fmt
+                    ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-800 text-white"
+                    : "px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200";
+            });
+
+            document.getElementById('publish-preview-box').textContent = buildPublishedScriptContent(fmt);
+            document.getElementById('btn-download-published-label').textContent = `Tải file .${fmt.toUpperCase()}`;
+        }
+
+        function copyPublishedScript() {
+            const content = buildPublishedScriptContent(state.publishFormat);
+            if (!content) return;
+            const ta = document.createElement('textarea');
+            ta.value = content;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast('Đã sao chép kịch bản chi tiết vào khay nhớ tạm!', 'success');
+            } catch (e) {
+                showToast('Không thể sao chép tự động.', 'error');
+            }
+            document.body.removeChild(ta);
+        }
+
+        function downloadPublishedScript() {
+            const fmt = state.publishFormat || 'md';
+            const content = buildPublishedScriptContent(fmt);
+            if (!content) return;
+            const mime = fmt === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
+            const blob = new Blob(['\uFEFF' + content], { type: mime });
+            const baseName = `${state.fileName || 'kich_ban'}_chi_tiet.${fmt}`;
+            triggerDownload(blob, baseName);
+            showToast(`Đã xuất bản và tải xuống ${baseName}!`, 'success');
+        }
+
+        // Trích xuất âm thanh từ Video/Audio thành file WAV 16kHz Mono nhỏ gọn bằng OfflineAudioContext
+        async function extractOptimizedAudioBase64(fileOrBlob) {
+            const arrayBuffer = await fileOrBlob.arrayBuffer();
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const decodedAudio = await audioCtx.decodeAudioData(arrayBuffer);
+
+            // Giới hạn tối đa 10 phút để đảm bảo payload API ổn định trên trình duyệt
+            const maxDuration = Math.min(decodedAudio.duration, 600);
+            const targetSampleRate = 16000;
+            const frameCount = Math.ceil(maxDuration * targetSampleRate);
+
+            const offlineCtx = new OfflineAudioContext(1, frameCount, targetSampleRate);
+            const source = offlineCtx.createBufferSource();
+            source.buffer = decodedAudio;
+            source.connect(offlineCtx.destination);
+            source.start(0);
+
+            const renderedBuffer = await offlineCtx.startRendering();
+            const wavArrayBuffer = audioBufferToWav(renderedBuffer);
+            return arrayBufferToBase64(wavArrayBuffer);
+        }
+
+        // Chuyển AudioBuffer sang định dạng chuẩn WAV (PCM 16-bit)
+        function audioBufferToWav(buffer) {
+            const numOfChan = buffer.numberOfChannels;
+            const length = buffer.length * numOfChan * 2 + 44;
+            const out = new ArrayBuffer(length);
+            const view = new DataView(out);
+            const channels = [];
+            let sample = 0;
+            let offset = 0;
+            let pos = 0;
+
+            const setUint16 = (data) => { view.setUint16(pos, data, true); pos += 2; };
+            const setUint32 = (data) => { view.setUint32(pos, data, true); pos += 4; };
+
+            setUint32(0x46464952); // "RIFF"
+            setUint32(length - 8);
+            setUint32(0x45564157); // "WAVE"
+            setUint32(0x20746d66); // "fmt "
+            setUint32(16);
+            setUint16(1); // PCM
+            setUint16(numOfChan);
+            setUint32(buffer.sampleRate);
+            setUint32(buffer.sampleRate * 2 * numOfChan);
+            setUint16(numOfChan * 2);
+            setUint16(16);
+            setUint32(0x61746164); // "data"
+            setUint32(length - pos - 4);
+
+            for (let i = 0; i < buffer.numberOfChannels; i++) {
+                channels.push(buffer.getChannelData(i));
+            }
+
+            while (pos < length) {
+                for (let i = 0; i < numOfChan; i++) {
+                    sample = Math.max(-1, Math.min(1, channels[i][offset]));
+                    sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0;
+                    view.setInt16(pos, sample, true);
+                    pos += 2;
+                }
+                offset++;
+            }
+            return out;
+        }
+
+        function arrayBufferToBase64(buffer) {
+            let binary = '';
+            const bytes = new Uint8Array(buffer);
+            const len = bytes.byteLength;
+            for (let i = 0; i < len; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return window.btoa(binary);
+        }
+
+        // Gọi Gemini API với Structured JSON Output để đảm bảo mốc thời gian chuẩn xác
+        async function callGeminiForTranscription({ audioBase64, mimeType, language, style }) {
+            const apiKey = state.customApiKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const lengthRule = style === 'short'
+                ? 'Chia nhỏ mỗi đoạn phụ đề ngắn gọn từ 2 đến 4 giây (khoảng 6-12 từ mỗi đoạn) để phù hợp video dọc TikTok/Reels.'
+                : 'Chia mỗi đoạn phụ đề theo câu tự nhiên từ 3 đến 6 giây.';
+
+            const langInstruction = language === 'Tự động nhận diện'
+                ? 'Tự động nhận diện ngôn ngữ được nói trong file âm thanh và phiên âm chính xác theo ngôn ngữ đó.'
+                : `Ngôn ngữ chính trong âm thanh là ${language}. Hãy phiên âm chính xác từng câu chữ.`;
+
+            const prompt = `Bạn là chuyên gia bóc băng (transcription) và làm phụ đề phim chuyên nghiệp.
+Hãy nghe kỹ toàn bộ tệp âm thanh được đính kèm và chuyển đổi thành danh sách các đoạn phụ đề có dấu thời gian (startTime và endTime tính bằng giây, dạng số thập phân chính xác đến 3 chữ số thập phân, ví dụ 1.250).
+Yêu cầu:
+1. ${langInstruction}
+2. ${lengthRule}
+3. Dấu thời gian phải khớp sát với lúc người nói bắt đầu và kết thúc câu, không chồng chéo thời gian giữa các đoạn.
+4. Viết đúng chính tả, dấu câu tự nhiên, không thêm lời bình luận ngoài lề.`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: prompt },
+                        {
+                            inlineData: {
+                                mimeType: mimeType,
+                                data: audioBase64
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        description: "Danh sách các đoạn phụ đề theo trình tự thời gian",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                startTime: { type: "NUMBER", description: "Thời gian bắt đầu tính bằng giây (ví dụ 0.500)" },
+                                endTime: { type: "NUMBER", description: "Thời gian kết thúc tính bằng giây (ví dụ 3.200)" },
+                                text: { type: "STRING", description: "Nội dung lời thoại của đoạn phụ đề" }
+                            },
+                            required: ["startTime", "endTime", "text"]
+                        }
+                    }
+                }
+            };
+
+            const response = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) {
+                throw new Error('AI không trả về dữ liệu phụ đề. Vui lòng kiểm tra lại file âm thanh.');
+            }
+
+            const parsed = JSON.parse(rawText);
+            return parsed.map((item, idx) => ({
+                id: Date.now() + idx,
+                startTime: Math.max(0, Number(item.startTime) || 0),
+                endTime: Math.max(Number(item.startTime) + 0.5, Number(item.endTime) || 1),
+                text: (item.text || '').trim()
+            }));
+        }
+
+        // Gọi Gemini tạo kịch bản phụ đề SRT từ chủ đề (khi dán link mạng xã hội bị chặn CORS)
+        async function callGeminiForTopicSrt({ topic, url, language, style }) {
+            const apiKey = state.customApiKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const prompt = `Người dùng cung cấp đường dẫn video (${url}) với mô tả nội dung: "${topic}".
+Hãy tạo một kịch bản phụ đề SRT hoàn chỉnh, cuốn hút bằng ${language === 'Tự động nhận diện' ? 'Tiếng Việt' : language}, chia thành 8-12 đoạn ngắn khớp mốc thời gian liên tục từ 0 giây.`;
+
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                startTime: { type: "NUMBER" },
+                                endTime: { type: "NUMBER" },
+                                text: { type: "STRING" }
+                            },
+                            required: ["startTime", "endTime", "text"]
+                        }
+                    }
+                }
+            };
+
+            const response = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error('Không thể khởi tạo phụ đề từ mô tả.');
+
+            const parsed = JSON.parse(rawText);
+            return parsed.map((item, idx) => ({
+                id: Date.now() + idx,
+                startTime: Number(item.startTime) || idx * 3,
+                endTime: Number(item.endTime) || (idx + 1) * 3,
+                text: (item.text || '').trim()
+            }));
+        }
+
+        // Hàm gọi API có cơ chế Exponential Backoff
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    if (res.status === 429 && attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `Lỗi máy chủ AI (${res.status})`);
+                } catch (e) {
+                    if (attempt === maxRetries) throw e;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 6. TRÌNH CHỈNH SỬA PHỤ ĐỀ SRT (RENDER, EDIT, ADD, DELETE, TIME SHIFT)
+        // =========================================================================
+        function renderSubtitleList() {
+            const container = document.getElementById('subtitle-list-container');
+            const emptyState = document.getElementById('empty-subtitles-state');
+            const countBadge = document.getElementById('subtitle-count-badge');
+
+            countBadge.textContent = `${state.subtitles.length} dòng`;
+
+            if (state.subtitles.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            container.innerHTML = state.subtitles.map((sub, index) => `
+                <div id="sub-card-${sub.id}" class="group bg-studio-850/90 hover:bg-studio-800 border border-studio-700/80 rounded-xl p-3 transition-all">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <!-- Số thứ tự & Nút nhảy tới đoạn video -->
+                        <div class="flex items-center gap-2">
+                            <button onclick="seekMediaTo(${sub.startTime})" class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 font-mono text-xs font-semibold transition" title="Nhấn để phát video từ mốc này">
+                                <span>#${index + 1}</span>
+                                <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+                            </button>
+
+                            <!-- Thời gian bắt đầu -->
+                            <div class="flex items-center bg-studio-950 border border-studio-700 rounded-lg px-2 py-1">
+                                <input type="text" value="${formatSrtTime(sub.startTime)}" onchange="updateSubtitleTime(${sub.id}, 'startTime', this.value)" class="w-[88px] bg-transparent font-mono text-xs text-zinc-200 focus:outline-none text-center" title="Thời gian bắt đầu (HH:MM:SS,mmm)">
+                            </div>
+
+                            <span class="text-zinc-500 text-xs">→</span>
+
+                            <!-- Thời gian kết thúc -->
+                            <div class="flex items-center bg-studio-950 border border-studio-700 rounded-lg px-2 py-1">
+                                <input type="text" value="${formatSrtTime(sub.endTime)}" onchange="updateSubtitleTime(${sub.id}, 'endTime', this.value)" class="w-[88px] bg-transparent font-mono text-xs text-zinc-200 focus:outline-none text-center" title="Thời gian kết thúc (HH:MM:SS,mmm)">
+                            </div>
+                        </div>
+
+                        <!-- Điều chỉnh nhanh +/- 0.5s & Xóa -->
+                        <div class="flex items-center gap-1">
+                            <button onclick="shiftSubtitleTime(${sub.id}, -0.5)" class="px-1.5 py-1 rounded bg-studio-900 hover:bg-studio-700 text-[11px] font-mono text-zinc-400 hover:text-white border border-studio-700/70 transition" title="Lùi thời gian 0.5 giây">-0.5s</button>
+                            <button onclick="shiftSubtitleTime(${sub.id}, 0.5)" class="px-1.5 py-1 rounded bg-studio-900 hover:bg-studio-700 text-[11px] font-mono text-zinc-400 hover:text-white border border-studio-700/70 transition" title="Tăng thời gian 0.5 giây">+0.5s</button>
+                            <button onclick="deleteSubtitleRow(${sub.id})" class="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition ml-1" title="Xóa dòng phụ đề này">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Ô nhập nội dung phụ đề -->
+                    <textarea rows="2" oninput="updateSubtitleText(${sub.id}, this.value)" onfocus="seekMediaTo(${sub.startTime})" class="w-full bg-studio-950/80 border border-studio-700/70 focus:border-indigo-500 rounded-lg px-3 py-2 text-xs sm:text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none resize-none leading-relaxed" placeholder="Nhập nội dung phụ đề...">${escapeHtml(sub.text)}</textarea>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function updateSubtitleText(id, newText) {
+            const sub = state.subtitles.find(s => s.id === id);
+            if (sub) {
+                sub.text = newText;
+                if (state.activeSubtitleId === id) {
+                    document.getElementById('live-subtitle-text').textContent = newText;
+                }
+            }
+        }
+
+        function updateSubtitleTime(id, field, timeStr) {
+            const seconds = parseSrtTimeToSeconds(timeStr);
+            if (isNaN(seconds) || seconds < 0) {
+                showToast('Định dạng thời gian không hợp lệ (Chuẩn: 00:00:01,500)', 'error');
+                renderSubtitleList();
+                return;
+            }
+            const sub = state.subtitles.find(s => s.id === id);
+            if (sub) {
+                sub[field] = seconds;
+                if (sub.endTime <= sub.startTime) {
+                    sub.endTime = sub.startTime + 0.5;
+                }
+                renderSubtitleList();
+            }
+        }
+
+        function shiftSubtitleTime(id, delta) {
+            const sub = state.subtitles.find(s => s.id === id);
+            if (!sub) return;
+            sub.startTime = Math.max(0, Number((sub.startTime + delta).toFixed(3)));
+            sub.endTime = Math.max(sub.startTime + 0.5, Number((sub.endTime + delta).toFixed(3)));
+            renderSubtitleList();
+            seekMediaTo(sub.startTime);
+        }
+
+        function addNewSubtitleRow() {
+            const lastSub = state.subtitles[state.subtitles.length - 1];
+            const start = lastSub ? Number((lastSub.endTime + 0.2).toFixed(3)) : 0;
+            const end = Number((start + 3.0).toFixed(3));
+
+            state.subtitles.push({
+                id: Date.now() + Math.random(),
+                startTime: start,
+                endTime: end,
+                text: 'Nội dung phụ đề mới...'
+            });
+            renderSubtitleList();
+
+            const container = document.getElementById('subtitle-list-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function deleteSubtitleRow(id) {
+            state.subtitles = state.subtitles.filter(s => s.id !== id);
+            renderSubtitleList();
+        }
+
+        // =========================================================================
+        // 7. ĐỊNH DẠNG SRT, XUẤT FILE (.SRT UTF-8 BOM, .TXT) & SAO CHÉP
+        // =========================================================================
+        function formatSrtTime(totalSeconds) {
+            const sec = Math.max(0, Number(totalSeconds) || 0);
+            const hours = Math.floor(sec / 3600);
+            const minutes = Math.floor((sec % 3600) / 60);
+            const seconds = Math.floor(sec % 60);
+            const milliseconds = Math.round((sec - Math.floor(sec)) * 1000);
+
+            const pad2 = (n) => String(n).padStart(2, '0');
+            const pad3 = (n) => String(n).padStart(3, '0');
+
+            return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)},${pad3(milliseconds)}`;
+        }
+
+        function parseSrtTimeToSeconds(srtTime) {
+            // Hỗ trợ cả dấu phẩy (00:00:01,500) và dấu chấm (00:00:01.500)
+            const clean = srtTime.trim().replace('.', ',');
+            const match = clean.match(/^(\d{1,2}):(\d{2}):(\d{2}),(\d{1,3})$/);
+            if (!match) return NaN;
+
+            const h = parseInt(match[1], 10);
+            const m = parseInt(match[2], 10);
+            const s = parseInt(match[3], 10);
+            const ms = parseInt(match[4].padEnd(3, '0'), 10);
+
+            return h * 3600 + m * 60 + s + ms / 1000;
+        }
+
+        function buildSrtString() {
+            return state.subtitles.map((sub, idx) => {
+                return `${idx + 1}\n${formatSrtTime(sub.startTime)} --> ${formatSrtTime(sub.endTime)}\n${sub.text.trim()}`;
+            }).join('\n\n');
+        }
+
+        function downloadSrtFile() {
+            if (state.subtitles.length === 0) {
+                showToast('Chưa có nội dung phụ đề để tải xuống!', 'warning');
+                return;
+            }
+            const srtContent = buildSrtString();
+            // Thêm \uFEFF (UTF-8 BOM) để các phần mềm Premiere, CapCut, Windows Notepad hiển thị chuẩn tiếng Việt
+            const blob = new Blob(['\uFEFF' + srtContent], { type: 'text/plain;charset=utf-8' });
+            triggerDownload(blob, `${state.fileName || 'subtitles'}.srt`);
+            showToast('Đã tải xuống file .SRT (chuẩn UTF-8 BOM)!', 'success');
+        }
+
+        function downloadTxtFile() {
+            if (state.subtitles.length === 0) {
+                showToast('Chưa có nội dung văn bản để tải xuống!', 'warning');
+                return;
+            }
+            const txtContent = state.subtitles.map(s => s.text.trim()).join('\n');
+            const blob = new Blob(['\uFEFF' + txtContent], { type: 'text/plain;charset=utf-8' });
+            triggerDownload(blob, `${state.fileName || 'transcript'}.txt`);
+            showToast('Đã tải xuống file văn bản thuần .TXT!', 'success');
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function copySrtToClipboard() {
+            if (state.subtitles.length === 0) {
+                showToast('Chưa có dữ liệu SRT để sao chép!', 'warning');
+                return;
+            }
+            const srtContent = buildSrtString();
+            const tempTextArea = document.createElement('textarea');
+            tempTextArea.value = srtContent;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Đã sao chép toàn bộ mã SRT vào khay nhớ tạm!', 'success');
+            } catch (err) {
+                showToast('Không thể sao chép tự động. Vui lòng dùng nút Mã SRT thô.', 'error');
+            }
+            document.body.removeChild(tempTextArea);
+        }
+
+        // =========================================================================
+        // 8. MODAL MÃ SRT THÔ, CÀI ĐẶT & DỮ LIỆU MẪU
+        // =========================================================================
+        function toggleRawSrtModal() {
+            const modal = document.getElementById('raw-srt-modal');
+            const textarea = document.getElementById('raw-srt-textarea');
+            if (modal.classList.contains('hidden')) {
+                textarea.value = buildSrtString();
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function applyRawSrtChanges() {
+            const rawText = document.getElementById('raw-srt-textarea').value.trim();
+            if (!rawText) {
+                state.subtitles = [];
+                renderSubtitleList();
+                switchWorkspaceTab('srt');
+                return;
+            }
+
+            // Phân tích cú pháp chuỗi SRT
+            const blocks = rawText.split(/\n\s*\n/);
+            const parsedList = [];
+
+            blocks.forEach((block, i) => {
+                const lines = block.trim().split('\n');
+                if (lines.length >= 2) {
+                    const timeLineIdx = lines.findIndex(l => l.includes('-->'));
+                    if (timeLineIdx !== -1) {
+                        const [startStr, endStr] = lines[timeLineIdx].split('-->');
+                        const startSec = parseSrtTimeToSeconds(startStr);
+                        const endSec = parseSrtTimeToSeconds(endStr);
+                        const text = lines.slice(timeLineIdx + 1).join('\n').trim();
+
+                        if (!isNaN(startSec) && !isNaN(endSec)) {
+                            parsedList.push({
+                                id: Date.now() + i,
+                                startTime: startSec,
+                                endTime: endSec,
+                                text: text
+                            });
+                        }
+                    }
+                }
+            });
+
+            if (parsedList.length === 0) {
+                showToast('Không tìm thấy định dạng thời gian SRT hợp lệ (00:00:01,000 --> 00:00:03,000)', 'error');
+                return;
+            }
+
+            state.subtitles = parsedList;
+            renderSubtitleList();
+            document.getElementById('raw-srt-modal').classList.add('hidden');
+            switchWorkspaceTab('srt');
+            showToast(`Đã cập nhật ${parsedList.length} dòng từ mã SRT thô!`, 'success');
+        }
+
+        function toggleSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.toggle('hidden');
+        }
+
+        function saveSettings() {
+            state.engine = document.getElementById('engine-select').value;
+            state.customApiKey = document.getElementById('custom-api-key-input').value.trim();
+            state.proxyEndpoint = document.getElementById('proxy-endpoint-input').value.trim();
+            try {
+                localStorage.setItem('substudio_engine', state.engine);
+                localStorage.setItem('substudio_api_key', state.customApiKey);
+                localStorage.setItem('substudio_proxy_url', state.proxyEndpoint);
+            } catch (e) {}
+            toggleSettingsModal();
+            showToast('Đã lưu cấu hình API & Proxy!', 'success');
+        }
+
+        function loadDemoProject() {
+            state.fileName = 'demo_studio_subtitles';
+            state.subtitles = [
+                { id: 101, startTime: 0.500, endTime: 3.200, text: 'Chào mừng bạn đến với SubStudio AI!' },
+                { id: 102, startTime: 3.400, endTime: 6.800, text: 'Công cụ chuyển đổi video và âm thanh thành phụ đề SRT chuyên nghiệp.' },
+                { id: 103, startTime: 7.100, endTime: 10.500, text: 'Bạn có thể chỉnh sửa trực tiếp từng câu chữ và mốc thời gian tại đây.' },
+                { id: 104, startTime: 10.800, endTime: 14.500, text: 'Sau đó tải xuống file chuẩn UTF-8 BOM để dùng ngay trên CapCut hoặc Premiere.' }
+            ];
+            state.scriptData = {
+                title: 'Giới thiệu SubStudio AI - Quy trình Phụ đề & Kịch bản Video',
+                summary: 'Video giới thiệu quy trình tự động nạp video, tách âm thanh, bóc băng SRT và xuất bản kịch bản chi tiết phân cảnh.',
+                audience: 'Nhà sáng tạo nội dung, Editor, Marketer',
+                tone: 'Hiện đại, mạch lạc, truyền cảm hứng',
+                durationText: '00:15',
+                scenes: [
+                    {
+                        id: 201,
+                        sceneNumber: 1,
+                        timeRange: '00:00 - 00:04',
+                        startSec: 0,
+                        visual: 'Cận cảnh giao diện SubStudio AI trên màn hình dark studio, hiệu ứng chuyển động mượt mà.',
+                        dialogue: 'Chào mừng bạn đến với SubStudio AI!',
+                        audioSfx: 'Nhạc nền synth nhẹ nhàng + tiếng click tinh tế',
+                        directorNote: 'Zoom nhẹ vào khu vực tiêu đề, giữ nhịp tươi sáng.'
+                    },
+                    {
+                        id: 202,
+                        sceneNumber: 2,
+                        timeRange: '00:04 - 00:11',
+                        startSec: 4,
+                        visual: 'Minh họa quy trình 4 bước từ nạp video/link đến bóc băng SRT và xuất kịch bản chi tiết.',
+                        dialogue: 'Công cụ chuyển đổi video và âm thanh thành phụ đề SRT và kịch bản chi tiết chuyên nghiệp.',
+                        audioSfx: 'Nhạc nền giữ nhịp đều, hiệu ứng whoosh nhẹ khi chuyển cảnh',
+                        directorNote: 'Hiển thị highlight từng bước trên thanh tiến trình.'
+                    },
+                    {
+                        id: 203,
+                        sceneNumber: 3,
+                        timeRange: '00:11 - 00:15',
+                        startSec: 11,
+                        visual: 'Cảnh xuất file .SRT UTF-8 BOM và tài liệu kịch bản để đưa vào phần mềm dựng phim.',
+                        dialogue: 'Sẵn sàng xuất file chuẩn để dựng phim nhanh chóng và chính xác.',
+                        audioSfx: 'Nhạc kết thúc dứt khoát, âm thanh xác nhận hoàn tất',
+                        directorNote: 'Chốt khung hình CTA rõ ràng.'
+                    }
+                ]
+            };
+            renderSubtitleList();
+            renderDetailedScript();
+            syncSubtitleHighlight(0.6);
+            setPipelineStep(4);
+            showToast('Đã nạp dữ liệu mẫu đầy đủ cả Phụ đề SRT và Kịch bản chi tiết!', 'info');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
